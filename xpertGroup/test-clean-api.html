@@ -1,0 +1,173 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Clean Architecture API Test</title>
+    <style>
+        body { font-family: Arial, sans-serif; margin: 20px; background-color: #f5f5f5; }
+        .container { max-width: 800px; margin: 0 auto; background: white; padding: 20px; border-radius: 8px; box-shadow: 0 2px 10px rgba(0,0,0,0.1); }
+        h1, h2 { color: #333; border-bottom: 2px solid #007bff; padding-bottom: 10px; }
+        button { background: #007bff; color: white; border: none; padding: 10px 15px; margin: 5px; border-radius: 5px; cursor: pointer; }
+        button:hover { background: #0056b3; }
+        input, textarea { width: 100%; padding: 8px; margin: 5px 0; border: 1px solid #ddd; border-radius: 4px; }
+        .result { background: #f8f9fa; border: 1px solid #dee2e6; padding: 15px; margin: 10px 0; border-radius: 5px; white-space: pre-wrap; }
+        .success { border-color: #d4edda; background-color: #d4edda; color: #155724; }
+        .error { border-color: #f8d7da; background-color: #f8d7da; color: #721c24; }
+        .section { margin: 20px 0; padding: 15px; border: 1px solid #e9ecef; border-radius: 5px; }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>🧮 Clean Architecture API Tester</h1>
+        <p><strong>Base URL:</strong> http://localhost:3000</p>
+
+        <div class="section">
+            <h2>👤 User Management</h2>
+            
+            <h3>Register User</h3>
+            <input type="text" id="regUsername" placeholder="Username" value="testuser">
+            <input type="email" id="regEmail" placeholder="Email" value="test@example.com">
+            <input type="password" id="regPassword" placeholder="Password" value="password123">
+            <button onclick="registerUser()">Register</button>
+            
+            <h3>Login User</h3>
+            <input type="email" id="loginEmail" placeholder="Email" value="test@example.com">
+            <input type="password" id="loginPassword" placeholder="Password" value="password123">
+            <button onclick="loginUser()">Login</button>
+            
+            <div>
+                <strong>Current Token:</strong>
+                <textarea id="currentToken" rows="3" placeholder="JWT token will appear here after login"></textarea>
+                <button onclick="clearToken()">Clear Token</button>
+            </div>
+        </div>
+
+        <div class="section">
+            <h2>🐱 Cat Breeds (Protected)</h2>
+            
+            <button onclick="getAllBreeds()">Get All Breeds</button>
+            <button onclick="getBreedById()">Get Breed by ID</button>
+            <button onclick="getBreedImages()">Get Breed Images</button>
+            
+            <input type="text" id="breedId" placeholder="Breed ID (e.g. abys)" value="abys">
+            <input type="number" id="imageLimit" placeholder="Image limit" value="5">
+        </div>
+
+        <div class="section">
+            <h2>📊 Results</h2>
+            <button onclick="clearResults()">Clear Results</button>
+            <div id="results"></div>
+        </div>
+    </div>
+
+    <script>
+        let currentToken = '';
+
+        function showResult(data, isSuccess = true) {
+            const resultsDiv = document.getElementById('results');
+            const resultDiv = document.createElement('div');
+            resultDiv.className = `result ${isSuccess ? 'success' : 'error'}`;
+            resultDiv.textContent = JSON.stringify(data, null, 2);
+            resultsDiv.insertBefore(resultDiv, resultsDiv.firstChild);
+        }
+
+        function clearResults() {
+            document.getElementById('results').innerHTML = '';
+        }
+
+        function clearToken() {
+            currentToken = '';
+            document.getElementById('currentToken').value = '';
+        }
+
+        async function makeRequest(url, method = 'GET', body = null, useAuth = false) {
+            const headers = {
+                'Content-Type': 'application/json',
+            };
+
+            if (useAuth && currentToken) {
+                headers.Authorization = `Bearer ${currentToken}`;
+            }
+
+            try {
+                const response = await fetch(`http://localhost:3000${url}`, {
+                    method,
+                    headers,
+                    body: body ? JSON.stringify(body) : null
+                });
+
+                const data = await response.json();
+                showResult({ 
+                    status: response.status, 
+                    url: url,
+                    method: method,
+                    data: data 
+                }, response.ok);
+                
+                return data;
+            } catch (error) {
+                showResult({ 
+                    error: 'Network error', 
+                    message: error.message,
+                    url: url 
+                }, false);
+                throw error;
+            }
+        }
+
+        async function registerUser() {
+            const userData = {
+                username: document.getElementById('regUsername').value,
+                email: document.getElementById('regEmail').value,
+                password: document.getElementById('regPassword').value
+            };
+
+            await makeRequest('/api/users/register', 'POST', userData);
+        }
+
+        async function loginUser() {
+            const loginData = {
+                email: document.getElementById('loginEmail').value,
+                password: document.getElementById('loginPassword').value
+            };
+
+            const result = await makeRequest('/api/users/login', 'POST', loginData);
+            
+            if (result && result.data && result.data.token) {
+                currentToken = result.data.token;
+                document.getElementById('currentToken').value = currentToken;
+                showResult({ message: 'Token saved for authenticated requests' }, true);
+            }
+        }
+
+        async function getAllBreeds() {
+            await makeRequest('/api/breeds', 'GET', null, true);
+        }
+
+        async function getBreedById() {
+            const breedId = document.getElementById('breedId').value;
+            if (!breedId) {
+                alert('Please enter a breed ID');
+                return;
+            }
+            await makeRequest(`/api/breeds/${breedId}`, 'GET', null, true);
+        }
+
+        async function getBreedImages() {
+            const breedId = document.getElementById('breedId').value;
+            const limit = document.getElementById('imageLimit').value;
+            if (!breedId) {
+                alert('Please enter a breed ID');
+                return;
+            }
+            await makeRequest(`/api/breeds/${breedId}/images?limit=${limit}`, 'GET', null, true);
+        }
+
+        // Auto-test on page load (commented out for manual testing)
+        // window.onload = () => {
+        //     showResult({ message: 'Clean Architecture API Tester loaded successfully!' }, true);
+        // };
+    </script>
+</body>
+</html>
